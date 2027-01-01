@@ -1,6 +1,7 @@
+import os
 from functools import lru_cache
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_SECRET = "dev-only-secret-do-not-use-in-production-0000"
@@ -29,9 +30,20 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     mail_from: str = "no-reply@teamflow.local"
 
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg(cls, url: str) -> str:
+        """Hosts hand out postgres:// URLs; we ship the psycopg (v3) driver."""
+        for prefix in ("postgresql://", "postgres://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
+
     @model_validator(mode="after")
     def check_secret(self):
-        if self.environment == "production" and (
+        # VERCEL is set by Vercel itself, so a forgotten ENVIRONMENT can't weaken this.
+        deployed = self.environment == "production" or bool(os.getenv("VERCEL"))
+        if deployed and (
             self.jwt_secret == DEFAULT_SECRET or len(self.jwt_secret) < 32
         ):
             raise ValueError("Set JWT_SECRET to a random value of at least 32 characters")

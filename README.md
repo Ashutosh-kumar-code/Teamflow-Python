@@ -49,6 +49,28 @@ docker compose up --build
 To send real email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`
 and `SMTP_STARTTLS=true` in `.env`.
 
+## Deploy on Vercel
+
+`vercel.json` defines two [services](https://vercel.com/docs/services) (Beta) on one domain:
+`/api/*` goes to the FastAPI backend, everything else to the React app.
+
+1. Push this folder to GitHub and import it in Vercel. Keep the Root Directory
+   at the folder that contains `vercel.json`.
+2. Add these environment variables:
+
+   | Name | Value |
+   |---|---|
+   | `ENVIRONMENT` | `production` |
+   | `DATABASE_URL` | PostgreSQL connection string (use the pooled one on Neon) |
+   | `JWT_SECRET` | `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+   | `FRONTEND_URL` | your site address, used in email links |
+   | `CELERY_EAGER` | `true` (there is no Celery worker on Vercel) |
+   | `SMTP_*`, `MAIL_FROM` | only to send real email |
+
+3. Create the tables once, from your computer, against the same database:
+   `cd backend` then `alembic upgrade head`. Repeat after adding a migration.
+4. Deploy, then check `/api/health`, sign up, and refresh the page on `/login`.
+
 ## Tests
 
 ```powershell
