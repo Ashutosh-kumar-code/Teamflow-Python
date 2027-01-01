@@ -1,5 +1,5 @@
-import { createContext, ReactNode, useContext, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { createContext, ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { Navigate, useLocation } from "react-router-dom";
 import { api, SESSION_EXPIRED, tokens } from "./api";
 import AuthPage from "./pages/AuthPage";
 import type { User } from "./types";
@@ -17,14 +17,20 @@ export function useAuth(): Auth {
   return auth;
 }
 
-/** Shows the login screen until there is a signed-in user. */
+/** Sends anyone without a valid session to /login, then back to where they were. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(Boolean(tokens.access));
 
-  const navigate = useNavigate();
+  const location = useLocation();
+  // After an explicit logout, don't send the next person to this user's page.
+  const loggedOut = useRef(false);
 
-  const loadUser = () => api<User>("/auth/me").then(setUser);
+  const loadUser = () =>
+    api<User>("/auth/me").then((me) => {
+      loggedOut.current = false;
+      setUser(me);
+    });
 
   useEffect(() => {
     const expired = () => setUser(null);
@@ -38,12 +44,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   if (checking) return <p className="muted center">Loading…</p>;
-  if (!user) return <AuthPage onSignedIn={loadUser} />;
+  const onLoginPage = location.pathname === "/login";
+  const from = (location.state as { from?: string } | null)?.from;
+
+  if (!user) {
+    if (onLoginPage) return <AuthPage onSignedIn={loadUser} />;
+    const back = loggedOut.current ? undefined : location.pathname + location.search;
+    return <Navigate to="/login" replace state={{ from: back }} />;
+  }
+  if (onLoginPage) return <Navigate to={from ?? "/"} replace />;
 
   const logout = () => {
+    loggedOut.current = true;
     tokens.clear();
     setUser(null);
-    navigate("/"); // don't leave the next person on this user's page
   };
   return <AuthContext.Provider value={{ user, logout }}>{children}</AuthContext.Provider>;
 }
